@@ -42,6 +42,7 @@ fi
 # 3. create the remote repository, push, enable Pages
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   gh repo view "$USER_NAME/$REPO" >/dev/null 2>&1 || gh repo create "$USER_NAME/$REPO" --"$VIS" --description "Certainty-guided hybrid fusion for multimodal emotion and sentiment recognition"
+  git config --global http.postBuffer 524288000
   git remote remove origin 2>/dev/null || true
   git remote add origin "$URL.git"
   git push -u origin main
