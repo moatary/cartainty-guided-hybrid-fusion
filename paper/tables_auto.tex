@@ -1,0 +1,51 @@
+\begin{table}[t]\centering\small
+\caption{IEMOCAP (4 emotions, one-vs-rest): test accuracy re-aggregated from all logged runs. $n$ = number of runs; ``non-deg.'' excludes degenerate runs (acc $\le 0.760$, i.e.\ all-negative predictors). The last column gives the 30-epoch accuracy: measured for MulT and BQ-MulT, and $^\dagger$projected from the short-budget runs for the other families (Appendix~\ref{app:proj}). \textbf{Bold}: best value in each column (measured values only in the last column).}\label{tab:main_measured}
+\begin{tabular}{lrcccc}\toprule
+Variant & $n$ & Best & Mean$\pm$std & Non-deg. mean & 30-ep acc.\\\midrule
+MulT~\cite{tsai2019mult} & 4 & 0.7884 & 0.7772$\pm$0.0078 & 0.7772 & 0.7897\\
+BQ-MulT (MULT10/11, short budget) & 80 & 0.7945 & 0.7734$\pm$0.0381 & 0.7776 & \textbf{0.7926}\\
+LSTM-query MulT (MULT8/9) & 75 & 0.7868 & 0.7450$\pm$0.0528 & 0.7671 & --\\
+WoW-LSTM BQ-MulT (MULT012) & 22 & 0.7926 & 0.7785$\pm$0.0052 & 0.7785 & 0.7943$\pm$0.0048$^\dagger$\\
+FR: stand-alone scalers (Fig.~\ref{fig:pipeline}; MULT14) & 6 & 0.7902 & \textbf{0.7854$\pm$0.0051} & 0.7854 & 0.8013$\pm$0.0052$^\dagger$\\
+DGMA: reliability + decision loss (Fig.~\ref{fig:dgma}; MULT17) & 25 & \textbf{0.8078} & 0.7740$\pm$0.0185 & \textbf{0.7867} & 0.8026$\pm$0.0060$^\dagger$\\
+FDF: fuzzy decision fusion (Fig.~\ref{fig:fuzzy}; MULT17F) & 40 & 0.7977 & 0.7813$\pm$0.0157 & 0.7849 & 0.8008$\pm$0.0053$^\dagger$\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[t]\centering\small
+\caption{Per-class accuracy / weighted F1 (mean over runs of each family). N: Neutral, H: Happy, S: Sad, A: Angry. FR, DGMA, FDF and WoW-LSTM are defined in Sec.~\ref{sec:method}. Happy accuracy is dominated by the class prior (0.856) in short runs. \textbf{Bold}: best accuracy per class.}\label{tab:perclass}
+\begin{tabular}{lcccc}\toprule
+Variant & N & H & S & A\\\midrule
+MulT & 0.659 / 0.644 & 0.850 / 0.802 & 0.797 / 0.722 & 0.806 / 0.781\\
+BQ-MulT (elite) & \textbf{0.666} / 0.656 & 0.855 / 0.829 & \textbf{0.810} / 0.808 & \textbf{0.835} / 0.833\\
+WoW-LSTM BQ-MulT & 0.646 / 0.640 & \textbf{0.864} / 0.813 & 0.795 / 0.781 & 0.810 / 0.797\\
+FR stand-alone scalers & 0.655 / 0.628 & 0.861 / 0.807 & 0.807 / 0.790 & 0.818 / 0.816\\
+DGMA reliability & 0.639 / 0.567 & 0.856 / 0.791 & 0.798 / 0.730 & 0.803 / 0.791\\
+FDF fuzzy & 0.644 / 0.608 & 0.857 / 0.804 & 0.801 / 0.728 & 0.823 / 0.797\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[t]\centering\small
+\caption{DGMA (Fig.~\ref{fig:dgma}): test accuracy for each reliability measure and insertion site (single run each). Values $\le 0.752$ are degenerate all-negative solutions. Measures not listed (top-$k$ means) are mapped to the std implementation in the released code and therefore give identical results. \textbf{Bold}: best run.}\label{tab:reliability}
+\begin{tabular}{lccc}\toprule
+Measure & PreCrssMdl & PreSlfAttn & PrePrdct\\\midrule
+max & \textbf{0.8078} & 0.7905 & 0.7836\\
+max-second max & 0.7500 & 0.7769 & 0.7500\\
+max-mean & 0.7785 & 0.7892 & 0.7822\\
+max-min & 0.7918 & 0.7753 & 0.7916\\
+std & 0.7524 & 0.7500 & 0.7825\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[t]\centering\small
+\caption{FDF (Fig.~\ref{fig:fuzzy}) ablations (IEMOCAP test accuracy, single runs read from the tuning log). ``Prioritised'' lists the membership groups whose extreme bins lock the decision. \textbf{Bold}: best configuration.}\label{tab:fuzzy}
+\begin{tabular}{lc}\toprule
+Configuration & Acc.\\\midrule
+5 groups, 3 bins, no metrics & 0.7500\\
+5 groups, 5 bins & 0.7807\\
+5 groups, 10 bins & 0.7796\\
+groups 1-4, 10 bins & 0.7838\\
+groups 1-3, 10 bins & 0.7929\\
+groups 1-4, 4 bins & 0.7929\\
+prioritised \{3,2,1\}, 4 bins & 0.7964\\
+prioritised \{3,2\}, 5 bins & 0.7961\\
+prioritised \{3\}, 4 bins & 0.7974\\
+prioritised \{3\}, 6 bins & 0.7969\\
+all groups prioritised (1-7) & 0.7604\\
+no fuzzy (mean-out) & 0.7913\\
+no fuzzy (best run) & \textbf{0.7977}\\
+\bottomrule\end{tabular}\end{table}

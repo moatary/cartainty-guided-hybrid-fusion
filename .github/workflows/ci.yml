@@ -1,0 +1,36 @@
+name: CI
+# Checks that the code compiles, the LS-fusion self-test runs, the analysis reproduces the paper tables,
+# and (best effort) that the paper builds.
+on:
+  push:
+  pull_request:
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pandas scipy
+      - name: Syntax check of all python files
+        run: python -m compileall -q .
+      - name: Least-squares fusion self-test
+        run: python fusion/least_squares_fusion.py
+      - name: Reproduce statistics and tables from the parsed logs
+        run: bash analysis/run_all.sh
+      - name: Tables must match the committed paper tables
+        run: git diff --exit-code paper/tables_auto.tex paper/tables_stats.tex
+  paper:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: paper
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-pdf
+          path: paper/main.pdf

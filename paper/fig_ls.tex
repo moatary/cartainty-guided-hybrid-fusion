@@ -1,0 +1,18 @@
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[blk/.style={draw,rounded corners,minimum height=0.7cm,font=\scriptsize,align=center},>=Stealth,node distance=0.5cm]
+ \foreach \r/\lab/\n in {0/1/a,1.3/2/b,2.6/3/c,4.6/m/d}{
+   \node[blk,fill=yellow!15,minimum width=3.2cm] (var\n) at (0,\r) {Variation \lab\\ Modes 1.\lab, 2.\lab, \dots, n.\lab};
+   \node[blk,fill=blue!12,minimum width=2.2cm] (mf\n) at (4.2,\r) {Model fusion \lab};
+   \node[blk,fill=green!12,minimum width=1.8cm] (dec\n) at (7.4,\r) {Decision \lab};
+   \draw[->] (var\n)--(mf\n); \draw[->] (mf\n)--(dec\n);
+ }
+ \node at (0,3.6) {$\vdots$}; \node at (4.2,3.6) {$\vdots$}; \node at (7.4,3.6) {$\vdots$};
+ \node[blk,fill=gray!15,minimum height=3.2cm,minimum width=1.2cm] (cat) at (9.8,2.3) {CAT};
+ \foreach \n in {a,b,c,d}{\draw[->] (dec\n.east)--(cat.west|-dec\n.east);}
+ \node[blk,fill=orange!15,minimum width=2.6cm,minimum height=1.2cm] (ls) at (12.6,2.3) {Least squares\\ estimation};
+ \node[blk,fill=gray!10] (lab) at (12.6,4.2) {Label};
+ \node[blk,fill=gray!10,minimum width=2.2cm] (w) at (15.6,2.3) {Models\\ weights};
+ \draw[->] (cat)--(ls); \draw[->] (lab)--(ls); \draw[->] (ls)--(w);
+ \foreach \y/\s in {0.4/1,1.4/2,2.4/3,4.0/m}{\node[blk,fill=green!10,minimum width=1.2cm] (s\s) at (18.2,\y) {Scalar \s}; \draw[->] (w.east)--(s\s.west);}
+ \node at (18.2,3.2) {$\vdots$};
+\end{tikzpicture}}

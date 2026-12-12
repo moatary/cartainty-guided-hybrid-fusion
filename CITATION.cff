@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper."
+title: "Certainty-Guided Hybrid Fusion for Multimodal Emotion and Sentiment Recognition"
+repository-code: "https://github.com/moatary/cartainty-guided-hybrid-fusion"
+authors:
+  - family-names: "[Author]"
+    given-names: "[Name]"
+type: software

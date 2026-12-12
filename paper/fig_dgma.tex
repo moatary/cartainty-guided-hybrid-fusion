@@ -1,0 +1,31 @@
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  blk/.style={draw,rounded corners,minimum width=2.6cm,minimum height=0.7cm,font=\scriptsize,align=center},
+  m1/.style={blk,fill=yellow!20},m2/.style={blk,fill=blue!12},m3/.style={blk,fill=red!12},
+  sm/.style={blk,minimum width=1.2cm,fill=gray!8},
+  sc/.style={draw,circle,inner sep=1pt,font=\scriptsize,fill=white},>=Stealth,node distance=0.4cm]
+ \foreach \i/\sty/\x/\ma/\mb/\mc in {1/m1/0/1/2/3,2/m2/6.6/2/3/1,3/m3/13.2/3/1/2}{
+   \node[\sty,minimum width=1.2cm] (inA\i) at (\x-0.7,0) {Mode \ma};
+   \node[\sty,minimum width=1.2cm,right=0.05cm of inA\i,fill=gray!15] (inB\i) {Mode \mb};
+   \node[\sty,above=0.6cm of inA\i.north east,xshift=0.2cm] (ct1\i) {Cross-modal$^\ast$\\ Transformer ($\ma{\to}\mb,\mc$)};
+   \node[\sty,above=0.25cm of ct1\i] (ct2\i) {Cross-modal$^\ast$\\ Transformer ($\ma{\to}\mc,\mb$)};
+   \node[\sty,above=0.5cm of ct2\i] (sa\i) {Self-attention\\ blocks};
+   \node[\sty,above=0.5cm of sa\i] (hl\i) {high-level features\\ Mode \ma};
+   \node[sm,right=0.35cm of sa\i] (lin\i) {Linear};
+   \node[sm,right=0.25cm of lin\i] (los\i) {Loss\\ function};
+   \node[sm,below=0.35cm of los\i] (lab\i) {Label};
+   \node[sm,above=0.35cm of lin\i] (rel\i) {Reliability\\ $r(\cdot)$};
+   \node[sm,above=0.35cm of rel\i] (scl\i) {Scaler};
+   \node[sc,above=0.5cm of hl\i] (mul\i) {$\times$};
+   \draw[->] (inA\i.north)--++(0,0.25)-|(ct1\i.south); \draw[->] (inB\i.north)--++(0,0.15)-|([xshift=0.5cm]ct1\i.south);
+   \draw[->] (ct1\i)--(ct2\i); \draw[->] (ct2\i)--(sa\i); \draw[->] (sa\i)--(hl\i);
+   \draw[->] (sa\i)--(lin\i); \draw[->] (lin\i)--(rel\i); \draw[->] (rel\i)--(scl\i); \draw[->] (lin\i)--(los\i); \draw[->] (lab\i)--(los\i);
+   \draw[->] (hl\i)--(mul\i); \draw[->] (scl\i.north) to[out=90,in=0] (mul\i.east);
+ }
+ \node[blk,fill=gray!15,minimum width=9cm,above=1.9cm of hl2] (cat) {CAT, NORM};
+ \node[blk,fill=gray!10,above=0.35cm of cat] (lin) {Linear};
+ \node[blk,fill=gray!8,right=0.8cm of lin] (flo) {Loss function};
+ \node[blk,fill=gray!8,right=0.4cm of flo] (fla) {Label};
+ \foreach \i in {1,2,3}{\draw[->] (mul\i.north)--++(0,0.35)-|([xshift={(\i-2)*2.5cm}]cat.south);}
+ \draw[->] (cat)--(lin); \draw[->] (lin)--(flo); \draw[->] (fla)--(flo);
+\end{tikzpicture}}

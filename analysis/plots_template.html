@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Paper figures – run me and save the PNGs</title>
+<style>
+body{font-family:Helvetica,Arial,sans-serif;max-width:980px;margin:24px auto;padding:0 16px;color:#222}
+.card{border:1px solid #ccc;border-radius:8px;padding:12px;margin:18px 0}
+canvas{max-width:100%;background:#fff;border:1px solid #eee}
+button{padding:6px 12px;margin-right:8px;cursor:pointer}
+code{background:#f3f3f3;padding:1px 4px}
+</style></head><body>
+<h1>Figures for the paper</h1>
+<p>Paper (PDF): <a href="main.pdf">main.pdf</a> &middot; Source code: see the repository README.</p>
+<p>Open this file in any browser (no internet needed). Click <b>Download PNG</b> under every plot, or <b>Download all</b>, and put the PNGs in <code>paper/figures/</code> next to <code>main.tex</code>. File names already match the LaTeX <code>\includegraphics</code> calls.</p>
+<p><button onclick="dlAll()">Download all</button></p>
+<div id="root"></div>
+<script>
+const D=__DATA__;
+const C={mult:'#7f7f7f',bq:'#1f77b4',wow:'#2ca02c',sa:'#9467bd',rel:'#ff7f0e',fz:'#d62728',other:'#bbbbbb'};
+const famColor={'MulT':C.mult,'BQ-MulT':C.bq,'BQ-MulT (elite, 7-30 ep)':C.bq,'WoW-LSTM BQ-MulT':C.wow,'FR stand-alone scalers (Fig. 1)':C.sa,'DGMA reliability (Fig. 2)':C.rel,'FDF fuzzy (Fig. 4)':C.fz,'LSTM-query MulT':'#8c564b','Early MulT variants (MULT2-7)':C.other};
+const figs=[];
+function mk(name,title,w,h,draw,caption){
+  const card=document.createElement('div');card.className='card';
+  card.innerHTML='<b>Figure '+FIGNO[name]+' (file: '+name+'.png)</b> &ndash; '+title+'<br>';
+  const cv=document.createElement('canvas');cv.width=w*2;cv.height=h*2;cv.style.width=w+'px';cv.style.height=h+'px';
+  const ctx=cv.getContext('2d');ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+  draw(ctx,w,h);ctx.fillStyle='#000';ctx.font='bold 14px Helvetica';ctx.textAlign='left';ctx.fillText('Figure '+FIGNO[name]+'. '+FIGTITLE[name],12,22);card.appendChild(cv);
+  const b=document.createElement('button');b.textContent='Download PNG ('+name+'.png)';b.onclick=()=>dl(cv,name);card.appendChild(b);
+  document.getElementById('root').appendChild(card);figs.push([cv,name]);
+}
+function dl(cv,name){const a=document.createElement('a');a.download=name+'.png';a.href=cv.toDataURL('image/png');a.click();}
+function dlAll(){figs.forEach((f,i)=>setTimeout(()=>dl(f[0],f[1]),i*400));}
+// ---------- helpers
+const M={l:70,r:20,t:48,b:96};
+const SHORT={'MulT':'MulT','BQ-MulT':'BQ-MulT','BQ-MulT (elite, 7-30 ep)':'BQ-MulT\nelite','WoW-LSTM BQ-MulT':'WoW-LSTM\nBQ-MulT','FR stand-alone scalers (Fig. 1)':'FR\n(Fig. 1)','DGMA reliability (Fig. 2)':'DGMA\n(Fig. 2)','FDF fuzzy (Fig. 4)':'FDF\n(Fig. 4)','LSTM-query MulT':'LSTM-query\nMulT','Early MulT variants (MULT2-7)':'Early\nMULT2-7'};
+const FIGNO={fig_variants:5,fig_perclass:6,fig_strip:7,fig_collapse:8,fig_reliability:9,fig_fuzzy_ablation:10,fig_nbins:11,fig_budget:12,fig_valtest:13};
+const FIGTITLE={fig_variants:'Mean test accuracy per variant family',fig_perclass:'Per-class accuracy of the variant families',fig_strip:'Test accuracy of every logged run',fig_collapse:'Share of degenerate runs per family',fig_reliability:'DGMA: reliability measure vs. insertion site',fig_fuzzy_ablation:'FDF ablations',fig_nbins:'FDF: number of membership bins',fig_budget:'Effect of the training budget',fig_valtest:'Validation vs. test accuracy'};
+function axes(ctx,w,h,ymin,ymax,ylab,ticks=6){
+  ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineWidth=1;ctx.font='12px Helvetica';
+  ctx.beginPath();ctx.moveTo(M.l,M.t);ctx.lineTo(M.l,h-M.b);ctx.lineTo(w-M.r,h-M.b);ctx.stroke();
+  for(let i=0;i<=ticks;i++){const v=ymin+(ymax-ymin)*i/ticks,y=h-M.b-(h-M.b-M.t)*i/ticks;
+    ctx.strokeStyle='#e5e5e5';ctx.beginPath();ctx.moveTo(M.l,y);ctx.lineTo(w-M.r,y);ctx.stroke();
+    ctx.fillStyle='#000';ctx.textAlign='right';ctx.fillText(v.toFixed(3),M.l-6,y+4);}
+  ctx.save();ctx.translate(16,(h-M.b+M.t)/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText(ylab,0,0);ctx.restore();
+}
+const Y=(h,v,a,b)=>Math.min(h-M.b,Math.max(M.t,h-M.b-(h-M.b-M.t)*(v-a)/(b-a)));
+function label(ctx,txt,x,y,rot){ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);ctx.textAlign=rot?'right':'center';ctx.font='12px Helvetica';ctx.fillStyle='#000';String(txt).split('\n').forEach((t,i)=>ctx.fillText(t,0,i*14));ctx.restore();}
+const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
+const sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1));};
+function legend(ctx,items,x,y){ctx.font='11px Helvetica';items.forEach((it,i)=>{ctx.fillStyle=it[1];ctx.fillRect(x,y+i*16,10,10);ctx.fillStyle='#000';ctx.textAlign='left';ctx.fillText(it[0],x+15,y+9+i*16);});}
+
+// ---------- Fig 1: variants (measured mean +- std, projected 30 epoch)
+mk('fig_variants','Mean test accuracy per variant family: short budget (solid) and 30 epochs (dashed)',900,430,(ctx,w,h)=>{
+  const fams=['MulT','BQ-MulT','WoW-LSTM BQ-MulT','FR stand-alone scalers (Fig. 1)','DGMA reliability (Fig. 2)','FDF fuzzy (Fig. 4)'];
+  const meas30={'MulT':[D.budget.MulT['30'],0],'BQ-MulT':[D.budget['BQ-MulT']['30'][0],D.budget['BQ-MulT']['30'][1]/Math.sqrt(7)]};
+  const a=0.70,b=0.82;axes(ctx,w,h,a,b,'Mean test accuracy (error bars: std, clipped at axis)');
+  const bw=(w-M.l-M.r)/fams.length;
+  fams.forEach((f,i)=>{const r=D.raw[f]||[];const m=mean(r),s=sd(r);const x=M.l+i*bw+bw*0.15,ww=bw*0.32;
+    ctx.fillStyle=famColor[f];ctx.fillRect(x,Y(h,m,a,b),ww,h-M.b-Y(h,m,a,b));
+    ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+ww/2,Y(h,m-s,a,b));ctx.lineTo(x+ww/2,Y(h,m+s,a,b));ctx.stroke();
+    let p,sp,measured=!!meas30[f];
+    if(measured){p=meas30[f][0];sp=meas30[f][1];}
+    else{const nd=r.filter(v=>v>0.7601);const base=(f.indexOf('DGMA')>=0||f.indexOf('FDF')>=0)?mean(nd):m;p=base+D.gain;sp=Math.sqrt(s*s/r.length+D.gain_sd*D.gain_sd);}
+    const x2=x+ww+6;ctx.fillStyle=famColor[f]+(measured?'cc':'66');ctx.fillRect(x2,Y(h,p,a,b),ww,h-M.b-Y(h,p,a,b));
+    ctx.setLineDash(measured?[]:[3,2]);ctx.strokeStyle='#000';ctx.strokeRect(x2,Y(h,p,a,b),ww,h-M.b-Y(h,p,a,b));ctx.setLineDash([]);
+    if(sp>0){ctx.beginPath();ctx.moveTo(x2+ww/2,Y(h,p-sp,a,b));ctx.lineTo(x2+ww/2,Y(h,p+sp,a,b));ctx.stroke();}
+    label(ctx,SHORT[f]+'\n(n='+r.length+')\n'+m.toFixed(3)+' / '+p.toFixed(3)+(measured?'':'\u2020'),x+ww+3,h-M.b+18);});
+  legend(ctx,[['short budget (measured)','#555'],['30 epochs (dashed: projected \u2020; MulT, BQ-MulT measured)','#55555566']],w-470,46);
+});
+// ---------- Fig 2: per-class accuracy
+mk('fig_perclass','2. Per-class (one-vs-rest) accuracy',900,430,(ctx,w,h)=>{
+  const fams=['MulT','BQ-MulT (elite, 7-30 ep)','WoW-LSTM BQ-MulT','FR stand-alone scalers (Fig. 1)','DGMA reliability (Fig. 2)','FDF fuzzy (Fig. 4)'];
+  const cls=[['neu','Neutral'],['hap','Happy'],['sad','Sad'],['ang','Angry']];
+  const a=0.55,b=0.9;axes(ctx,w,h,a,b,'Mean accuracy');
+  const gw=(w-M.l-M.r)/4,bw=gw/(fams.length+1);
+  cls.forEach((c,i)=>{fams.forEach((f,j)=>{const v=D.perclass[f][c[0]];const x=M.l+i*gw+bw*(j+0.5);
+    ctx.fillStyle=famColor[f];ctx.fillRect(x,Y(h,v,a,b),bw*0.9,h-M.b-Y(h,v,a,b));});
+    label(ctx,c[1],M.l+i*gw+gw/2,h-M.b+18);});
+  legend(ctx,fams.map(f=>[f,famColor[f]]),M.l+8,36);
+});
+// ---------- Fig 3: reliability metric x site
+mk('fig_reliability','3. Reliability measure vs insertion site (DGMA, Fig. 2)',900,430,(ctx,w,h)=>{
+  const mets=['max','max-2nd max','max-mean','max-min','std'];const sites=['PreSlfAttn','PreCrssMdl','PrePrdct'];
+  const sc=['#1f77b4','#ff7f0e','#2ca02c'];const a=0.74,b=0.82;axes(ctx,w,h,a,b,'Test accuracy (single run)');
+  const gw=(w-M.l-M.r)/mets.length,bw=gw/4;
+  mets.forEach((m,i)=>{sites.forEach((s,j)=>{const r=D.reliability.find(x=>x.site===s&&x.metric===m);if(!r)return;
+    const x=M.l+i*gw+bw*(j+0.5);ctx.fillStyle=sc[j];ctx.fillRect(x,Y(h,r.acc,a,b),bw*0.9,h-M.b-Y(h,r.acc,a,b));});label(ctx,m,M.l+i*gw+gw/2,h-M.b+18);});
+  const y0=Y(h,0.75,a,b);ctx.setLineDash([5,3]);ctx.strokeStyle='#d62728';ctx.beginPath();ctx.moveTo(M.l,y0);ctx.lineTo(w-M.r,y0);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#d62728';ctx.textAlign='left';ctx.fillText('0.750 = degenerate (all-negative) predictor',M.l+8,y0+14);
+  legend(ctx,sites.map((s,i)=>[s,sc[i]]),w-170,36);
+});
+// ---------- Fig 4: collapse fraction
+mk('fig_collapse','4. Fraction of degenerate runs (test acc <= 0.760)',900,400,(ctx,w,h)=>{
+  const fams=Object.keys(D.perclass).filter(f=>f.indexOf('other chapter')<0);
+  const a=0,b=1;axes(ctx,w,h,a,b,'Fraction of runs',5);const bw=(w-M.l-M.r)/fams.length;
+  fams.forEach((f,i)=>{const v=D.perclass[f].collapsed;const x=M.l+i*bw+bw*0.2;ctx.fillStyle=famColor[f]||C.other;ctx.fillRect(x,Y(h,v,a,b),bw*0.6,h-M.b-Y(h,v,a,b));
+    ctx.fillStyle='#000';ctx.textAlign='center';ctx.fillText(v.toFixed(2),x+bw*0.3,Y(h,v,a,b)-4);label(ctx,SHORT[f]+'\n(n='+D.perclass[f].n+')',x+bw*0.3,h-M.b+18);});
+});
+// ---------- Fig 5: fuzzy ablation
+mk('fig_fuzzy_ablation','5. FDF fuzzy (Fig. 4) inference: ablations',900,460,(ctx,w,h)=>{
+  const it=D.fuzzy_ablation;const L=330,top=44,bh=24,a=0.74,b=0.80;
+  ctx.font='12px Helvetica';ctx.textAlign='right';
+  it.forEach((r,i)=>{const y=top+i*(bh+6);ctx.fillStyle='#000';ctx.fillText(r[0],L-8,y+bh*0.7);
+    const len=(w-L-60)*(r[1]-a)/(b-a);ctx.fillStyle=r[0].startsWith('no fuzzy')?C.mult:(r[1]<0.77?'#e6a0a0':C.fz);ctx.fillRect(L,y,Math.max(len,1),bh);
+    ctx.fillStyle='#000';ctx.textAlign='left';ctx.fillText(r[1].toFixed(4),L+len+4,y+bh*0.7);ctx.textAlign='right';});
+  ctx.textAlign='left';ctx.fillText('axis starts at 0.740',L,h-8);
+});
+// ---------- Fig 6: number of bins
+mk('fig_nbins','6. Effect of the number of membership bins (prioritised groups {3,2,1})',700,380,(ctx,w,h)=>{
+  const pts=D.nbins;const a=0.790,b=0.800;axes(ctx,w,h,a,b,'Test accuracy',5);
+  const xs=v=>M.l+ (w-M.l-M.r)*(Math.log(v)-Math.log(3))/(Math.log(20)-Math.log(3));
+  ctx.strokeStyle=C.fz;ctx.lineWidth=2;ctx.beginPath();pts.forEach((p,i)=>{const x=xs(p[0]),y=Y(h,p[1],a,b);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+  pts.forEach(p=>{const x=xs(p[0]),y=Y(h,p[1],a,b);ctx.fillStyle=C.fz;ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill();label(ctx,String(p[0]),x,h-M.b+16);});
+  ctx.fillStyle='#000';ctx.textAlign='center';ctx.fillText('bins per membership group (log scale)',(w+M.l)/2,h-14);
+});
+// ---------- Fig 7: epoch budget
+mk('fig_budget','7. Effect of training budget',700,380,(ctx,w,h)=>{
+  const a=0.76,b=0.80;axes(ctx,w,h,a,b,'Test accuracy',4);const xs=e=>M.l+(w-M.l-M.r)*(e-0)/32;
+  const ser=[['MulT',Object.entries(D.budget.MulT).map(([e,v])=>[+e,v]),C.mult],['BQ-MulT (elite)',Object.entries(D.budget['BQ-MulT']).map(([e,v])=>[+e,v[0]]),C.bq]];
+  ser.forEach(s=>{ctx.strokeStyle=s[2];ctx.lineWidth=2;ctx.beginPath();s[1].forEach((p,i)=>{const x=xs(p[0]),y=Y(h,p[1],a,b);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+    s[1].forEach(p=>{ctx.fillStyle=s[2];ctx.beginPath();ctx.arc(xs(p[0]),Y(h,p[1],a,b),4,0,7);ctx.fill();});});
+  [0,5,10,15,20,25,30].forEach(e=>label(ctx,String(e),xs(e),h-M.b+16));ctx.fillStyle='#000';ctx.textAlign='center';ctx.fillText('training epochs',(w+M.l)/2,h-14);
+  legend(ctx,ser.map(s=>[s[0],s[2]]),w-190,40);
+});
+// ---------- Fig 8: strip plot of all runs
+mk('fig_strip','8. Distribution of test accuracy over all runs, per variant family',900,460,(ctx,w,h)=>{
+  const fams=['Early MulT variants (MULT2-7)','LSTM-query MulT','MulT','BQ-MulT','WoW-LSTM BQ-MulT','BQ-MulT (elite, 7-30 ep)','FR stand-alone scalers (Fig. 1)','DGMA reliability (Fig. 2)','FDF fuzzy (Fig. 4)'];
+  const a=0.40,b=0.82;axes(ctx,w,h,a,b,'Test accuracy',6);const bw=(w-M.l-M.r)/fams.length;
+  fams.forEach((f,i)=>{const r=D.raw[f]||[];const cx=M.l+i*bw+bw/2;
+    r.forEach((v,k)=>{const jx=((k*37)%100/100-0.5)*bw*0.6;ctx.fillStyle=famColor[f]+'aa';ctx.beginPath();ctx.arc(cx+jx,Y(h,v,a,b),3,0,7);ctx.fill();});
+    const m=mean(r);ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx-bw*0.3,Y(h,m,a,b));ctx.lineTo(cx+bw*0.3,Y(h,m,a,b));ctx.stroke();ctx.lineWidth=1;
+    label(ctx,SHORT[f]+'\n(n='+r.length+')',cx,h-M.b+18);});
+});
+// ---------- Fig 9: val vs test (full range + zoom)
+mk('fig_valtest','Validation vs. test accuracy: (a) all runs, (b) zoom on the dense region',1100,520,(ctx,w,h)=>{
+  function panel(x0,pw,a,b,ay,by,sub,rad,cluster){
+    const T=60,B=70,L=x0+60,R=x0+pw-14;ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L,T);ctx.lineTo(L,h-B);ctx.lineTo(R,h-B);ctx.stroke();
+    const X=v=>L+(R-L)*(v-a)/(b-a),Yv=v=>h-B-(h-B-T)*(v-ay)/(by-ay);
+    const n=6;ctx.font='11px Helvetica';
+    for(let i=0;i<=n;i++){const v=a+(b-a)*i/n,u=ay+(by-ay)*i/n;ctx.strokeStyle='#eee';ctx.beginPath();ctx.moveTo(L,Yv(u));ctx.lineTo(R,Yv(u));ctx.stroke();ctx.beginPath();ctx.moveTo(X(v),T);ctx.lineTo(X(v),h-B);ctx.stroke();
+      ctx.fillStyle='#000';ctx.textAlign='center';ctx.fillText(v.toFixed(3),X(v),h-B+16);ctx.textAlign='right';ctx.fillText(u.toFixed(3),L-5,Yv(u)+4);}
+    ctx.strokeStyle='#888';ctx.setLineDash([5,3]);ctx.beginPath();ctx.moveTo(X(Math.max(a,ay)),Yv(Math.max(a,ay)));ctx.lineTo(X(Math.min(b,by)),Yv(Math.min(b,by)));ctx.stroke();ctx.setLineDash([]);
+    ctx.save();ctx.beginPath();ctx.rect(L,T,R-L,h-B-T);ctx.clip();
+    D.scatter.forEach(p=>{ctx.fillStyle=(famColor[p.f]||C.other)+'b0';ctx.strokeStyle='#ffffffaa';ctx.beginPath();ctx.arc(X(p.v),Yv(p.t),rad,0,7);ctx.fill();ctx.stroke();});
+    if(cluster){const cx=X(0.75),cy=Yv(0.75);ctx.strokeStyle='#d62728';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(L,cy);ctx.lineTo(R,cy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#d62728';ctx.textAlign='left';ctx.textAlign='right';ctx.fillText('test = 0.750: all-negative predictor',R-6,cy-5);}
+    ctx.restore();
+    ctx.fillStyle='#000';ctx.font='12px Helvetica';ctx.textAlign='center';ctx.fillText('validation accuracy',(L+R)/2,h-24);
+    ctx.save();ctx.translate(x0+14,(T+h-B)/2);ctx.rotate(-Math.PI/2);ctx.fillText('test accuracy',0,0);ctx.restore();
+    ctx.font='bold 12px Helvetica';ctx.textAlign='left';ctx.fillText(sub,L,T-12);
+  }
+  panel(0,520,0.40,0.86,0.40,0.86,'(a) all runs (dashed: test = validation)',3.2,false);
+  panel(540,560,0.745,0.865,0.745,0.82,'(b) zoom on the dense region (x: 0.745-0.865, y: 0.745-0.820)',5.2,true);
+  ctx.fillStyle='#000';ctx.font='11px Helvetica';ctx.textAlign='left';ctx.fillText('30-epoch elite runs lie',930,360);ctx.fillText('far right of the diagonal',930,374);ctx.fillText('(validation > test)',930,388);
+  legend(ctx,Object.entries(famColor).filter(e=>e[0]!=='BQ-MulT (elite, 7-30 ep)'&&e[0]!=='MulT+embedding (other chapter)').map(e=>[e[0],e[1]]),250,300);
+});
+</script></body></html>

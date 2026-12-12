@@ -1,0 +1,10 @@
+\begin{tikzpicture}[blk/.style={draw,rounded corners,minimum height=0.65cm,font=\scriptsize,align=center},>=Stealth,node distance=0.5cm]
+ \node[blk,fill=gray!10,minimum width=3.3cm] (bb) {Cross-modal Transformer backbone};
+ \node[blk,fill=yellow!20,above left=0.8cm and 1.3cm of bb] (u) {Unimodal heads\\ $V,A,T$};
+ \node[blk,fill=blue!12,above=0.8cm of bb] (b) {Bimodal heads\\ $VA,VT,AT$};
+ \node[blk,fill=red!12,above right=0.8cm and 1.3cm of bb] (t) {Trimodal head\\ $VAT$};
+ \node[blk,fill=green!12,above=0.9cm of b,minimum width=5.5cm] (agg) {Aggregation (\texttt{loss\_spec}): \textit{mean, max, weight, attn, dep}};
+ \node[blk,fill=gray!15,above=0.5cm of agg] (loss) {NLL loss (training) / output rule (test)};
+ \foreach \x in {u,b,t}{\draw[->] (bb)--(\x); \draw[->] (\x)--(agg);}
+ \draw[->] (agg)--(loss);
+\end{tikzpicture}

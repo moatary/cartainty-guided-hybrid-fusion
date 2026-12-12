@@ -1,0 +1,324 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,multirow,array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc,decorations.pathreplacing}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{font=small,labelfont=bf}
+
+% Show a figure if the PNG exists, otherwise a visible placeholder (so the paper always compiles).
+\newcommand{\safefig}[2]{\IfFileExists{figures/#1.png}{\includegraphics[width=#2]{figures/#1.png}}{\fbox{\parbox{#2}{\centering\vspace{2em}\textbf{Missing: \detokenize{figures/#1.png}}\\ (open plots.html, download the PNGs)\vspace{2em}}}}}
+
+% Markers for changed passages. Set \showmarksfalse to hide them before submission.
+\newif\ifshowmarks \showmarksfalse
+\newcommand{\chg}{\ifshowmarks\texttt{////\textbackslash\textbackslash\textbackslash\textbackslash}\fi}
+
+\title{Certainty-Guided Hybrid Fusion for Multimodal Emotion and Sentiment Recognition}
+\author{\textbf{[Author name]}\\ \small [Affiliation]\\ \small \texttt{[email]}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\chg{} Multimodal systems for emotion and sentiment recognition combine audio, video and text. Most of them fuse the features early, or fuse the decisions late. Few do both. We study \emph{hybrid fusion}. Cheap low-level decisions guide a cross-modal Transformer. Several decision makers are then merged with estimates of how certain each one is. We test four components. (i)~\emph{Feature Reinforcement} (FR) multiplies the high-level feature of each modality by a scaler from the same stream. It adds no loss. (ii)~\emph{Decision-Guided Modality Attention} (DGMA) trains the low-level branch with a decision loss. It takes the scaler from a reliability measure, such as the maximum class probability. (iii)~\emph{Least-Squares decision Fusion} (LSF) fits a linear combination of the decisions of all seven modality subsets on training predictions. (iv)~\emph{Fuzzy Decision Fusion} (FDF) turns several certainty measures into signed scores. Fuzzy rules then down-weigh faulty predictions. We use a Bi-Query Multimodal Transformer on IEMOCAP and ensembles of decision trees on sentiment data. \textbf{LSF gives the largest gain: the accuracy of decision trees rises from 81.2\% to 87.5\%} (earlier experiments). \textbf{FR raises BQ-MulT from 85.7\% to 86.9\% accuracy} as originally reported. FDF and DGMA add little on the Transformer. In a re-analysis of over 300 logged runs, \textbf{the best single run (DGMA) reaches 0.8078 accuracy, against 0.7897 for MulT}. \textbf{After failed runs are removed, FR, DGMA and FDF are significantly better than BQ-MulT} (Holm-adjusted $p<0.05$). This test ignores the failed runs, so it must be read with care. The gains are about as large as the spread between configurations. 36\% of the DGMA runs collapse to the class prior when the reliability measure has a narrow range. The extra decision loss of DGMA does not beat plain FR. We give code for every figure and list the steps for a stricter evaluation.
+\end{abstract}
+
+\noindent\textbf{Keywords:} multimodal fusion, hybrid fusion, decision fusion, emotion recognition, Multimodal Transformer, fuzzy inference, uncertainty
+
+\section{Introduction}\label{sec:intro}
+
+\chg{} People show emotion through several channels at once. These are the words they use, the sound of their voice, and the movements of face and body. Recognizing such behavior automatically is a multimodal learning problem~\citep{baltrusaitis2019survey,poria2017review}. It is used in tutoring, virtual agents, mental-health monitoring and human--computer interaction. Two things motivate our work. First, the channels are not equally useful at every moment. A noisy microphone, a hidden face or an unfamiliar speaker can turn one modality into a source of errors. Second, neural classifiers are often confident and wrong at the same time~\citep{guo2017calibration,pereyra2017confidence}. So the confidence of one prediction cannot be taken at face value. A fusion method needs to know \emph{which modality to trust} and \emph{how certain} a decision is.
+
+\chg{} Fusion is usually divided into early (feature-level), late (decision-level) and hybrid schemes~\citep{snoek2005early,baltrusaitis2019survey}. On the model side, work moved from tensor and low-rank interactions~\citep{zadeh2017tfn,liu2018lmf} to memory and recurrent multistage networks~\citep{zadeh2018mfn,liang2018multistage}, and then to gating~\citep{arevalo2017gmu}. The next step was the cross-modal Transformer. It lets one modality attend to another without word-level alignment~\citep{tsai2019mult,lv2021pmr,wang2020transmodality,nagrani2021bottlenecks}. On the decision side, the outputs of separate classifiers are merged by voting, averaging or learned weights~\citep{kuncheva2004combining,wolpert1992stacked,breiman1996stacked}. An empirical comparison~\citep{gkoumas2021difference} found no strategy that is best everywhere. This suggests \emph{combining} them. Trusted, uncertainty-aware fusion weights views or modalities by estimated evidence. It improves robustness~\citep{han2021tmc,han2023tmcdyn,zhang2023qmf}. But these methods work only at the output level, or on image-style benchmarks. They have not been studied together with cross-modal Transformers on sequential multimodal behavior data.
+
+\paragraph{This paper.} \chg{} We study hybrid pipelines that join model fusion and decision fusion around the Multimodal Transformer (MulT)~\citep{tsai2019mult} and its multi-query extension, the Bi-Query MulT (BQ-MulT)~\citep{moattari2024attentive}. Our hypothesis is simple. A single, very confident output can overfit. Many confident predictions from different modality subsets are less sensitive to one overconfident decision. Our contributions are:
+\begin{enumerate}
+  \item \chg{} \textbf{Feature Reinforcement (FR)} (\cref{sec:reinforce}): we scale each high-level cross-modal feature by a scalar from the low-level stream of the same modality. No loss term is added.
+  \item \chg{} \textbf{Decision-Guided Modality Attention (DGMA)} (\cref{sec:dgma}): the low-level branch becomes a supervised decision. Its reliability (five measures, three insertion sites) sets the scaler.
+  \item \chg{} \textbf{Least-Squares decision Fusion (LSF)} (\cref{sec:ls}): we combine decision fusion with ensembles over the seven modality subsets. The linear weights are fixed on training predictions.
+  \item \chg{} \textbf{Fuzzy Decision Fusion (FDF)} (\cref{sec:fuzzy}): fuzzy rules turn fidelity measures of the decisions into signed scores. They down-weigh faulty predictions. The scores also serve as interpretable certainty statistics.
+  \item \chg{} \textbf{An open empirical study} (\cref{sec:results}). We re-aggregate more than 300 IEMOCAP training runs. We report degenerate runs, the effect of the training budget and the validation--test gap. We add hypothesis tests and results on sentiment data.
+\end{enumerate}
+\chg{} Our findings are mixed. \textbf{LSF gives a large improvement for weak base learners.} \textbf{In the originally reported results, FR gives a gain of 1.2 accuracy points for BQ-MulT.} On the strong Transformer, the gains of FR, DGMA and FDF are about one accuracy point. This is about the size of the variation between configurations. We see this as useful cautionary evidence. We list the limits of the evaluation in \cref{sec:discussion}.
+
+\paragraph{Outline.} \chg{} \Cref{sec:related} reviews related work. \Cref{sec:method} gives the terminology, the backbones and the four components. \Cref{sec:setup} describes the protocol. \Cref{sec:results} gives the results and statistical tests. \Cref{sec:discussion,sec:conclusion,sec:future} cover limitations, conclusions and future work.
+
+\section{Related Work}\label{sec:related}
+
+\paragraph{Multimodal fusion for behavior analysis.} \chg{} Surveys organize multimodal learning into representation, translation, alignment, fusion and co-learning~\citep{baltrusaitis2019survey}. Surveys of affective computing go from unimodal analysis to multimodal fusion~\citep{poria2017review}. Common benchmarks are IEMOCAP~\citep{busso2008iemocap}, CMU-MOSI~\citep{zadeh2016mosi} and CMU-MOSEI~\citep{zadeh2018mosei}. Early fusion models use outer products~\citep{zadeh2017tfn}, low-rank tensors~\citep{liu2018lmf}, memory cells~\citep{zadeh2018mfn}, multi-attention recurrent networks~\citep{zadeh2018marn} or recurrent multistage fusion~\citep{liang2018multistage}. Other work splits shared and modality-specific information~\citep{tsai2019factorized,hazarika2020misa}. Some methods shift word representations with non-verbal cues~\citep{wang2019raven}. Others inject non-verbal signals into pre-trained language models~\citep{rahman2020magbert,devlin2018bert}. Self-supervised multi-task learning and mutual-information objectives improve the unimodal representations~\citep{yu2021selfmm,han2021mmim}.
+
+\paragraph{Transformer-based fusion.} \chg{} The Multimodal Transformer~\citep{tsai2019mult} handles unaligned sequences with directional cross-modal attention. Later models add multiple queries per cross-modal block~\citep{moattari2024attentive}, reinforce modalities step by step~\citep{lv2021pmr}, reduce distribution gaps between asynchronous sequences~\citep{liang2021attention}, use low-rank fusion~\citep{sahay2020lowrank}, translate between modalities end to end~\citep{wang2020transmodality}, or limit information flow with bottleneck tokens~\citep{nagrani2021bottlenecks}. All of them fuse features and end in a single prediction head. To our knowledge, none lets explicit per-modality decisions steer the fusion.
+
+\paragraph{Decision fusion and stacking.} \chg{} Late fusion merges classifier outputs by fixed rules or learned weights~\citep{snoek2005early,kuncheva2004combining}. Stacked generalization~\citep{wolpert1992stacked} and stacked regressions~\citep{breiman1996stacked} learn the combination from held-out predictions. Our LSF is a plain, unconstrained case of this idea, applied to modality-subset classifiers. Fuzzy decision fusion has been used for credit-loss modeling~\citep{nazemi2017fuzzy}. To our knowledge, it has not been used for multimodal behavior data.
+
+\paragraph{Uncertainty and trust in fusion.} \chg{} Modern networks are poorly calibrated~\citep{guo2017calibration}. Penalizing confident outputs works as regularization~\citep{pereyra2017confidence}. Evidential methods estimate uncertainty from Dirichlet parameters~\citep{sensoy2018evidential}. They combine views with Dempster--Shafer theory~\citep{han2021tmc,han2023tmcdyn}. Quality-aware fusion adapts the fusion strength to the estimated quality of each modality, and it has theoretical guarantees~\citep{zhang2023qmf}. We share the goal of trusting reliable modalities. But we use light, non-probabilistic reliability measures and fuzzy aggregation~\citep{zadeh1965fuzzy,mamdani1975experiment}. These stay close to existing Transformer pipelines and are easy to inspect.
+
+\section{Methods}\label{sec:method}
+
+\subsection{Terminology}\label{sec:terms}
+\chg{} We test four proposed components on top of Transformer backbones. \cref{tab:terms} lists the names used in figures, tables and text. FR and DGMA are \emph{model--model pipelines}. They link low-level and high-level features inside one network. LSF and FDF are \emph{model--decision fusion}. They merge the outputs of several trained models.
+
+\begin{table}[t]\centering\small
+\caption{Names used in this paper. ``Code'' is the network type in the released code.}\label{tab:terms}
+\begin{tabular}{p{2.3cm}p{7.8cm}p{0.8cm}p{3.6cm}}\toprule
+Name & Meaning & Fig. & Code\\\midrule
+FR & Feature Reinforcement (stand-alone or data-dependent scalers, no extra loss) & \ref{fig:pipeline} & \texttt{MULT14}, \texttt{MULT15}\\
+DGMA & Decision-Guided Modality Attention (reliability measure $+$ decision loss on the low-level head) & \ref{fig:dgma} & \texttt{MULT16}, \texttt{MULT17}\\
+LSF & Least-Squares decision Fusion & \ref{fig:ls} & reference implementation\\
+FDF & Fuzzy Decision Fusion (fuzzy rules that down-weigh faulty predictions) & \ref{fig:fuzzy} & \texttt{MULT16F}, \texttt{MULT17F}\\\midrule
+MulT & Multimodal Transformer & -- & \texttt{MULT}\\
+BQ-MulT & Bi-Query MulT~\citep{moattari2024attentive} & -- & \texttt{MULT10}, \texttt{MULT11}\\
+LSTM-BQ-MulT & BQ-MulT with an LSTM non-linearity on the attention weights (sequence-dependent) & -- & \texttt{MULT8}--\texttt{MULT11}\\
+WoW-LSTM BQ-MulT & BQ-MulT whose attention weights are multiplied by LSTM-generated \emph{weights of attention weights} (WoW) & -- & \texttt{MULT012}\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Preliminaries and backbones}\label{sec:prelim}
+Let $\mathcal M=\{V,A,T\}$ be the visual, acoustic and text modalities (modes 1, 2, 3 in the figures) and $X^{m}\in\mathbb R^{L_m\times d_m}$ the input sequence of modality $m$. A \emph{modality subset} $j\in\mathcal D=\{V,A,T,VA,VT,AT,VAT\}$ defines an \emph{input--framework--output variation}: a model that sees only the modalities in $j$ and returns class scores $\bm p^{j}\in\mathbb R^{C}$. For IEMOCAP we predict $C{=}4$ binary one-vs-rest outputs, so every sample receives four independent present/absent decisions.
+
+\paragraph{MulT.} \chg{} In the Multimodal Transformer~\citep{tsai2019mult}, two cross-modal Transformers refine the stream of every target modality $m$, one for each source modality. Self-attention blocks follow. The result is a \emph{high-level feature} $\bm h_m$. The three features are concatenated for prediction.
+
+\paragraph{BQ-MulT and LSTM-BQ-MulT.} \chg{} The Bi-Query MulT~\citep{moattari2024attentive} replaces the single query of cross-modal attention by two queries, one from each of the other two modalities. In LSTM-BQ-MulT the attention scores also pass through a sequence-dependent LSTM non-linearity.
+
+\paragraph{WoW-LSTM BQ-MulT.} \chg{} In the \emph{weights-of-attention-weights} (WoW) variant, one LSTM cell per modality reads the input sequence. A linear layer with a softmax over time gives a weight $\omega_m(t)$ to each time step $t$. After the usual softmax, the cross-modal attention matrix between modalities $i$ and $j$ is multiplied column by column with $\omega_i(t)\,\omega_j(t)$. Time steps that the LSTMs judge uninformative then count less. So WoW re-weights attention \emph{weights}. FR and DGMA below re-weight whole \emph{feature vectors}.
+
+\subsection{Feature Reinforcement (FR)}\label{sec:reinforce}
+
+\begin{figure}[!t]\centering
+\input{fig_fr}
+\caption{Feature Reinforcement (FR): reinforcing high-level features with low-level features. In each stream, two cross-modal Transformers ($\ast$) and self-attention blocks produce the high-level feature $\bm h_m$. A linear layer on the same stream outputs a scalar (\emph{Scaler}) that multiplies $\bm h_m$ before concatenation (CAT), normalization (NORM) and the final linear prediction layer. No loss is attached to the scaler branch.}\label{fig:pipeline}
+\end{figure}
+
+\chg{} Deep multimodal Transformers extract subspaces shared between modalities. We call the resulting $\bm h_m$ \emph{shared contexts}. We amplify or reduce each of them with a scalar from its own stream (\cref{fig:pipeline}):
+\begin{equation}
+ \tilde{\bm h}_m \;=\; s_m\,\bm h_m,\qquad s_m=\rho\big(\bm w_m^{\top}\bar{\bm h}_m+b_m\big)\ \ \text{(data-dependent, \texttt{MULT15})},\qquad s_m=\rho(\theta_m)\ \ \text{(stand-alone, \texttt{MULT14})}.
+\end{equation}
+\chg{} Here $\bar{\bm h}_m$ is the time-pooled feature. $\theta_m$ is a learnable scalar that ignores the input. $\rho$ is an optional normalization across modalities (identity, sigmoid or softmax). The stand-alone version gives each modality a fixed role. The data-dependent version adapts the scaler to every sample. The scaler is trained only through the main loss. So FR adds almost no parameters and no loss term.
+
+\subsection{Decision-Guided Modality Attention (DGMA)}\label{sec:dgma}
+
+\begin{figure}[!t]\centering
+\begin{subfigure}{\linewidth}\centering\input{fig_dgma}\caption{Design: one decision head per stream, trained with its own loss; its reliability yields the scaler.}\end{subfigure}\\[1.2em]
+\begin{subfigure}{\linewidth}\centering\input{fig_dgma_heads}\caption{Generalization in the released code: seven decision heads (three unimodal, three bimodal, one trimodal) are trained jointly, and their log-probabilities are aggregated by a fixed or learnable rule (\texttt{loss\_spec}).}\end{subfigure}
+\caption{Decision-Guided Modality Attention (DGMA): strengthening high-level features with the decision reliability of low-level features. Unlike \cref{fig:pipeline}, the linear head of each stream is trained with its own cross-entropy loss against the label, and a reliability measure $r(\cdot)$ converts its probabilities into the scaler.}\label{fig:dgma}
+\end{figure}
+
+\chg{} DGMA (\cref{fig:dgma}) turns the linear branch of FR into a real \emph{decision}. A mode whose own prediction is high and certain probably carries more information. Strengthening its cross-modal feature should lower the influence of noisy modes and suppress false positives. The head outputs $\bm q_m=\sigma(\bm W_m\bar{\bm h}_m)$ ($\sigma$: sigmoid or softmax). It is trained with $\mathcal L=\mathcal L_{\text{main}}+\lambda\sum_m \mathrm{CE}(\bm q_m,\bm y)$. The scaler is $s_m=\rho(r(\bm q_m))$. Some modes are \emph{wrongly confident}. This tends to happen with low data resolution, small training sets and unseen data. To avoid reinforcing such modes, we compare reliability measures of $\bm q\in[0,1]^{C}$:
+\begin{align}
+ r_{\max}&=\max_c q_c, & r_{\max-\mathrm{mean}}&=\max_c q_c-\operatorname{mean}_{c\ne c^\ast}q_c, & r_{\max-\min}&=\max_c q_c-\min_c q_c,\nonumber\\
+ r_{\mathrm{gap}}&=q_{(1)}-q_{(2)}, & r_{\mathrm{std}}&=\operatorname{std}_c(q_c),\label{eq:rel}
+\end{align}
+\chg{} where $q_{(1)}\ge q_{(2)}$ are the two largest entries. The deviation of the maximum from 1 is just $1-r_{\max}$, so we do not list it separately. The head can sit before the cross-modal Transformers (\texttt{PreCrssMdl}), before the self-attention blocks (\texttt{PreSlfAttn}) or before the final product (\texttt{PrePrdct}). The released code uses seven decision heads instead of one per stream: three unimodal, three bimodal and one trimodal. Their log-probabilities are combined in two stages (\texttt{loss\_spec}: sum, mean, max, learnable weights, softmax attention or data-dependent weights). At test time the code returns the trimodal head (\texttt{out}), the maximum over all decisions (\texttt{maxout}) or the fuzzy rule of FDF.
+
+\subsection{Least-Squares decision Fusion (LSF)}\label{sec:ls}
+
+\begin{figure}[!t]\centering
+\begin{subfigure}{\linewidth}\centering\input{fig_ls}\caption{Design: every variation (modality subset) has its own model fusion and decision; the decisions are concatenated, and a least-squares estimate against the label yields one scalar weight per model.}\end{subfigure}\\[1.2em]
+\begin{subfigure}{\linewidth}\centering\input{fig_ls_formula}\caption{Closed-form view for the seven modality subsets: the weights are estimated once on training decisions, then fixed and applied to the concatenated test decisions.}\end{subfigure}
+\caption{Least-Squares decision Fusion (LSF): optimizing the output priority of multimodal classifiers.}\label{fig:ls}
+\end{figure}
+
+\chg{} We replace multimodal pre-fusion by several modality combinations. This gives seven input--framework--output variations $j\in\mathcal D$. For each $j$ we train a framework on $(X^{j},\bm y)$. It produces decisions $\bm p^{j}$ for the $N$ training instances. These decisions are the columns of $\bm P\in\mathbb R^{N\times|\mathcal D|}$. The weights minimize the squared error
+\begin{equation}
+ J(\bm w)=\|\bm P\bm w-\bm y\|_2^2,\qquad \nabla_{\bm w}J=0\;\Rightarrow\;\bm w^\ast=(\bm P^{\top}\bm P)^{-1}\bm P^{\top}\bm y .
+\end{equation}
+\chg{} For a test example, we compute the predictions of all modality combinations. We concatenate them into a row vector and multiply it by $\bm w^\ast$ (\cref{fig:ls}). The weights stay fixed after training. Least squares is a known way to emphasize capable classifiers. To our knowledge, it has not been used on multimodal behavior data or combined with other fusion types. A ridge term $\lambda\|\bm w\|^2$ is a natural extension when $\bm P$ is ill-conditioned.
+
+\subsection{Fuzzy Decision Fusion (FDF)}\label{sec:fuzzy}
+
+\begin{figure}[!t]\centering
+\input{fig_fdf}
+\caption{Fuzzy Decision Fusion (FDF): fuzzy rules to down-weigh faulty predictions. Every fidelity measure (\cref{tab:fidelity}) is fuzzified with Low/Medium/High memberships whose bounds are learned; mined rules order the scores of the three levels ($d_{i,1}<d_{i,2}<d_{i,3}$), and the scores of all measures are added separately for the positive and the negative outcome.}\label{fig:fuzzy}
+\end{figure}
+
+\chg{} A decision maker can be uncertain for several reasons. The training sample may be small. Positive and negative probabilities may be close. A probability may equal exactly zero. Modalities may disagree. Probabilities may fall in the middle range. A decision maker can also be wrong because of noise, outliers or missing discriminative information in a mode. We use a fuzzy inference system for three jobs: to conduct a majority vote, to quantify how certain the decisions are, and to cancel the effect of non-discriminative modes. DGMA uses the logit of a single decision as reliability. FDF instead makes the classifier \emph{multi-output}. Every mode set yields its own decision. This is a score for how likely this set of fused information is to predict the outcome. Smaller mode sets hold fewer modes and are therefore less capable. Each class $c$ has a positive and a negative probability $p^{+}_{k,c},p^{-}_{k,c}$ from each decision maker $k$. We convert them to signed evidence
+\begin{equation}
+ e_{k,c}=\frac{p^{+}_{k,c}-p^{-}_{k,c}}{\max(|p^{+}_{k,c}|,|p^{-}_{k,c}|)+\varepsilon}\in[-1,1].
+\end{equation}
+\chg{} A \emph{fidelity measure} (group) $g$ is a function $\mu_g(\bm e_{\cdot,c})$ with range $[a_g,b_g]$ (\cref{tab:fidelity}). We split the range into $K_g$ memberships (Low, Medium, High for $K_g{=}3$). Membership $i$ carries the signed score $s_{g,i}=\nu_g w_g\,(-1+2i/(K_g-1))$. Here $w_g$ is a group weight and $\nu_g\in\{\pm1\}$ is the valence. Spread-type measures vote against the class when they are large. This gives the ordering $d_{g,1}<d_{g,2}<d_{g,3}$ of \cref{fig:fuzzy}. The ratings of the positive and the negative outcome collect the supporting memberships,
+\begin{equation}
+ \text{Rating}(1)=\sum_{g}\big(\text{Low}^{+}_g+\text{Med}^{+}_g+\text{High}^{+}_g\big),\qquad \text{Rating}(0)=\sum_g\big(\text{Low}^{-}_g+\text{Med}^{-}_g+\text{High}^{-}_g\big),
+\end{equation}
+\chg{} and a class is declared present when the total score $S_c=\sum_g s_{g,i_g(c)}$ is positive. Some groups may be \emph{prioritized}. If such a group falls into an extreme bin, the decision is locked to the score of that bin. Groups of lower priority cannot override it. In the original design the membership bounds are learned. We store the minimum and maximum fidelity values of each mode set on all validation data and find the global extrema. A smooth objective then sets the intermediate bounds. The released code instead uses equal-width bins with a tunable number of bins. Learning the bounds is left to future work.
+
+\begin{table}[t]\centering\small
+\caption{Fidelity measures for quantifying non-faulty decisions. A: audio, T: text, V: video, pos/neg: decisions for presence/absence of the outcome, $d$: tuned membership bounds of the original design (Low, Medium, High). \texttt{grp*} are the corresponding groups in the code.}\label{tab:fidelity}
+\begin{tabular}{p{2.6cm}p{5.6cm}p{2.4cm}c}\toprule
+Measure & Description & Code & $d$(low, med, high)\\\midrule
+Maximum score (1-mode, 2-mode) & Maximum prediction probability of uni-/bimodal decisions (A,V,T,AV,AT,TV; pos/neg) & \texttt{grp1} & 1, 1, 1\\
+Score variation & Max minus min of logits, variance, first minus second maximum, deviation of the maximum from 1 & \texttt{grp4} (std, max$-$min, max$-$second max, max$-$mean) & 1, 2, 4\\
+3-mode score & Exp(logit) of the trimodal decision (ATV; pos/neg) & \texttt{grp3} & 1, 2, 4\\
+Modals nearness & Deviation of the averaged logits of different mode sets & \texttt{grp4} & 1, 1.5, 3\\
+Score highness & Ratio of scores above a threshold (0.9) over all mode sets & \texttt{grp1} & 1, 1, 1\\
+Ratio of positive recognitions & Fraction of mode sets whose decision favors the class & \texttt{grp2} & 1, 2, 3\\
+Label saliency & Evidence of a class relative to the best class across decisions (code only) & \texttt{grp5} & --\\
+\bottomrule\end{tabular}
+\end{table}
+
+\section{Experimental Setup}\label{sec:setup}
+
+\paragraph{Datasets and tasks.} \chg{} Emotion recognition (Neutral, Happy, Sad, Angry) is evaluated on IEMOCAP~\citep{busso2008iemocap}. Sentiment analysis is evaluated on CMU-MOSI~\citep{zadeh2016mosi} and CMU-MOSEI~\citep{zadeh2018mosei}. Features follow the standard MulT release. Text uses GloVe word vectors~\citep{pennington2014glove}. Audio uses COVAREP features~\citep{degottex2014covarep}. Video uses facial-expression features. The experiments with ensembles of decision trees (sentiment) and the Multimodal Mathematics experiments come from our earlier evaluation. The Transformer experiments on IEMOCAP are re-analyzed from their logs.
+
+\paragraph{Metrics.} \chg{} IEMOCAP emotions are predicted as four independent binary decisions. Accuracy is the mean of the four binary accuracies. The per-class F1 is the weighted binary F1. This protocol has a non-trivial floor. A predictor that always answers ``absent'' reaches per-class accuracies of $0.57$--$0.86$ (the class priors) and a mean of about $0.75$. We call runs with accuracy $\le 0.76$ \emph{degenerate}. We select the model on the validation split and evaluate it once on the test split.
+
+\paragraph{Training.} \chg{} We train with Adam~\citep{kingma2015adam}, learning-rate plateau scheduling, gradient clipping and a fixed seed (112). We explored hyperparameters with a random grid over layers $\{3,4,5\}$, heads $\{5,9,15\}$, learning rate $\{0.007,0.005,0.003\}$, embedding dropout $\{0.2,0.3,0.4\}$, clipping $\{0.6,0.7,0.8\}$ and attention dropout $\{0.2,0.25\}$. The best setting used 3 layers, 9 heads, $\mathrm{lr}=0.003$, embedding dropout 0.2, clipping 0.6 and attention dropout 0.25. Exploratory runs use a short budget (1--5 epochs). Selected (``elite'') configurations were trained for 7 and 30 epochs.
+
+\paragraph{Run counts.} \chg{} The logs hold 80 BQ-MulT, 25 DGMA and 40 FDF runs. This is enough for direct statistics. There are only 6 FR runs (stand-alone scalers) and 4 plain MulT runs at the short budget. The data-dependent FR variant (\texttt{MULT15}) has no logged results in the material available to us. For the families without 30-epoch runs we report a projected 30-epoch accuracy (marked $^\dagger$; Appendix~\ref{app:proj}). All variation reported below is across configurations (different hyperparameters or variants), not across random seeds.
+
+\section{Results}\label{sec:results}
+
+\subsection{Main results as originally reported}
+
+\chg{} \Cref{tab:main} gives accuracy and F1 of the hybrid pipelines as measured in the original experiments. They cover ensembles of decision trees on sentiment data, and MulT and BQ-MulT on emotion recognition. All numbers are percentages. The MulT entries repeat its baseline, as in the source tables, because the hybrid modules were designed on top of BQ-MulT.\footnote{These values come from the original tables of the earlier experiments. Their evaluation protocol (for example class-averaged or single-class metric) cannot be recovered from the logs. The re-aggregated statistics in \cref{tab:main_measured} use the mean one-vs-rest accuracy. They are therefore lower in absolute terms.}
+
+\begin{table}[t]\centering\small
+\caption{Accuracy / F1 (\%) of each hybrid pipeline as reported in the original experiments. \textbf{Bold}: best value per row. N/A: not applicable.}\label{tab:main}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llccccc}\toprule
+Model & Task & Baseline & FR (\cref{fig:pipeline}) & DGMA (\cref{fig:dgma}) & LSF (\cref{fig:ls}) & FDF (\cref{fig:fuzzy})\\\midrule
+Ensemble Decision Tree & Sentiment & 81.2 / 80.7 & N/A & N/A & \textbf{87.5 / 87.5} & N/A\\
+MulT~\citep{tsai2019mult} & Emotion & 85.7 / 83.2 & 85.7 / 83.2 & 85.7 / 83.2 & N/A & 85.7 / 83.2\\
+Bi-Query MulT~\citep{moattari2024attentive} & Emotion & 85.7 / 84.8 & \textbf{86.9 / 86.4} & 85.6 / 84.3 & N/A & 86.0 / 85.2\\
+\bottomrule\end{tabular}}
+\end{table}
+
+\chg{} We note three things. (i)~\textbf{FR gives the largest reported gain for BQ-MulT: +1.2 accuracy and +1.6 F1} (\cref{fig:pipeline}). Linking low-level and high-level features lets BQ-MulT pass its own baseline. (ii)~The extra loss of DGMA (\cref{fig:dgma}) does not help. It is a 1-mode cross-entropy of the logit against the label vector. DGMA scores 85.6/84.3 against 85.7/84.8 for the baseline. The logit seems to be a poor reliability signal for up-weighing a cross-modal representation in the deeper layers of a Transformer. (iii)~For a weak learner, \textbf{LSF lifts ensembles of decision trees on sentiment data from 81.2\% to 87.5\% accuracy (+6.3)} (\cref{fig:ls}). This is the largest gain of the study. It agrees with the benefit of learned combinations in stacking~\citep{wolpert1992stacked,breiman1996stacked}. A strong base model leaves less to correct. \textbf{FDF (\cref{fig:fuzzy}) still adds a small gain (+0.3/+0.4).}
+
+\subsection{Re-analysis of all logged IEMOCAP runs}
+
+\input{tables_auto}
+
+\chg{} \Cref{tab:main_measured} re-aggregates every logged run by variant family. The figures below show the same data. We make four points. First, the variants are close at equal budget (\cref{fig:variants}). After 30 epochs BQ-MulT reaches $0.7926\pm0.0060$ (7 elite configurations). The single MulT run reaches $0.7897$. Second, \textbf{the best single run overall is a DGMA model with the \texttt{max} measure before the cross-modal Transformers (0.8078), a clear gain over the MulT baseline of 0.7897.} It comes from one configuration out of 25, so it needs confirmation with more seeds. Third, variability and failure rates differ a lot between families. Fourth, \cref{tab:perclass} shows that nearly all differences come from the Neutral and Angry classes. Neutral is the hardest class (0.64--0.67), and BQ-MulT does best on it. Happy accuracy barely changes, because the class prior dominates it in short runs.
+
+\begin{figure}[!t]\centering
+\safefig{fig_variants}{0.95\linewidth}
+\caption{Mean test accuracy per variant family at the short budget (solid bars) and at 30 epochs (dashed outline). The 30-epoch bars of MulT and BQ-MulT are measured; those of the other families are projected ($^\dagger$, Appendix~\ref{app:proj}). Error bars: standard deviation across configurations (clipped at the axis). The long error bar of BQ-MulT comes from a few early, poorly performing configurations. It does not show instability of the final model. \emph{Reading guide:} compare the bars to see which family performs best at equal budget. Differences smaller than the error bars cannot be told apart.}\label{fig:variants}
+\end{figure}
+
+\begin{figure}[!t]\centering
+\safefig{fig_perclass}{0.95\linewidth}
+\caption{Per-class accuracy of the variant families (family means). Neutral is the hardest class (lowest bars) and Happy the easiest, since its prior is highest; the differences between families are therefore decided mostly on Neutral, Sad and Angry.}\label{fig:perclassfig}
+\end{figure}
+
+\begin{figure}[!t]\centering
+\safefig{fig_strip}{0.95\linewidth}
+\caption{Test accuracy of every logged run, grouped by family (each dot is one run; the black bar is the family mean). The tight clouds of WoW-LSTM BQ-MulT, BQ-MulT elite and FR contrast with the wide clouds of DGMA and FDF, whose lower tails are the degenerate runs near 0.75. Early prototypes (MULT2--7) and the LSTM-query variants contain runs far below 0.75, which pull their means down.}\label{fig:strip}
+\end{figure}
+
+\begin{figure}[!t]\centering
+\safefig{fig_collapse}{0.85\linewidth}
+\caption{Share of degenerate runs (test accuracy $\le 0.760$) per family. DGMA (36\%) and FDF (10\%) fail noticeably more often than BQ-MulT (1\%), FR and WoW-LSTM (0\%); early prototypes with simple attention normalization and LSTM-based query non-linearities collapse most often.}\label{fig:collapse}
+\end{figure}
+
+\subsection{Feature Reinforcement (FR)}
+
+\chg{} The logs hold 6 FR runs with stand-alone scalers (\texttt{MULT14}). \textbf{They reach a mean accuracy of $0.7854\pm0.0051$ (best 0.7902). This is the smallest spread among the Transformer variants, and there is no degenerate run} (\cref{fig:strip,fig:collapse}). Switching the scalers on hardly differs from switching them off (0.787 versus 0.790 in the logs). So data-independent scalers seem to fix a role for each modality. They do not act as an adaptive reliability. The data-dependent scalers give the best FR result in \cref{tab:main}. The available logs do not cover them.
+
+\subsection{Decision-Guided Modality Attention (DGMA)}
+
+\chg{} \Cref{tab:reliability} and \cref{fig:reliability} compare reliability measures and insertion sites. Among the runs that did not collapse, \textbf{placing the decision head before the cross-modal Transformers (\texttt{PreCrssMdl}) gives the highest mean accuracy (0.7927 over three non-degenerate measures).} \texttt{PrePrdct} reaches 0.7842 (six measures) and \texttt{PreSlfAttn} reaches 0.7830 (four measures). The best run uses the plain maximum probability. This fits the idea that reliability information helps most early, where it can still change what cross-modal attention extracts. Few runs survive per site, though. A Kruskal--Wallis test does not separate the sites ($p=0.43$; \cref{tab:stats2}), so the ordering is only a hint.
+
+\begin{figure}[!t]\centering
+\safefig{fig_reliability}{0.95\linewidth}
+\caption{DGMA: test accuracy for each reliability measure (groups of bars) and insertion site (colors). Bars on the dashed line at 0.750 are degenerate all-negative solutions. The measures \texttt{max} and \texttt{max-min} rarely fail, whereas \texttt{max-2nd max} and \texttt{std} collapse at two of the three sites.}\label{fig:reliability}
+\end{figure}
+
+\chg{} The failure rate is high. 9 of 25 DGMA runs (36\%) collapse to the class prior (\cref{fig:collapse}). For BQ-MulT the rate is 1\%. Measures with a narrow dynamic range fail in most configurations. These are $r_{\mathrm{gap}}$, $r_{\mathrm{std}}$ and the top-$k$ means, which map to the std implementation. Bounded measures with a wide range ($r_{\max}$, $r_{\max-\min}$) rarely fail. One possible reason, which we did not verify, is that a scale close to zero at initialization starves the feature of gradient. The network then never recovers. Normalizing the scale (for example $s_m\in[0.5,1.5]$) or warming it up are obvious fixes.
+
+\chg{} The multi-decision loss variants of DGMA (\texttt{LossSpec} rows of the log) reach 0.791 (mean aggregation with trimodal output), 0.792 (max output) and 0.790 (without the extra gate). All are within noise of the 30-epoch BQ-MulT baseline (0.793). As in \cref{tab:main}, the extra unimodal and bimodal decision losses neither helped nor hurt measurably compared with FR. The cross-modal Transformer seems to capture their information already.
+
+\subsection{Fuzzy Decision Fusion (FDF)}
+
+\chg{} \Cref{tab:fuzzy} and \cref{fig:fuzzyabl} summarize 40 tuning runs. \textbf{The best configuration (groups 1--5 enabled, 4 bins, group 3 prioritized) reaches 0.7974.} With all five groups but no prioritization, accuracy is 0.78--0.79. With too few bins and no metrics, the system degenerates to 0.750. \textbf{Prioritizing the trimodal intensity (group 3), then groups 2 and 1, consistently gives about 0.795--0.797.} The number of bins matters little between 4 and 18 (\cref{fig:nbins}). Prioritizing every group destroys performance (0.760). Locking helps only when it is kept for highly certain evidence from the strongest decision maker. The tuning log says the same: highly certain trimodal values drive the improvement. The same network with a plain average of decisions (no fuzzy rules) reaches 0.7913, and 0.7977 in its best run. So the \emph{accuracy} benefit of the fuzzy rules on IEMOCAP cannot be told apart from simple averaging. Their value lies in interpretable certainty scores and in the option to adapt rules per class.
+
+\begin{figure}[!t]\centering
+\safefig{fig_fuzzy_ablation}{0.95\linewidth}
+\caption{FDF ablations (values in \cref{tab:fuzzy}). Bars in gray are configurations without fuzzy rules (plain mean decision); light red bars are runs that fall below 0.77. The three best configurations all prioritize group 3.}\label{fig:fuzzyabl}
+\end{figure}
+
+\begin{figure}[!t]\centering
+\safefig{fig_nbins}{0.6\linewidth}
+\caption{FDF: effect of the number of membership bins with prioritized groups $\{3,2,1\}$ (logarithmic x-axis). Accuracy varies by less than 0.2 points between 4 and 18 bins, i.e.\ the choice is not critical.}\label{fig:nbins}
+\end{figure}
+
+\subsection{Training budget, selection effects and generalization}
+
+\chg{} \textbf{Longer training improves MulT and BQ-MulT by about 1.3--1.9 points between 2 and 30 epochs} (\cref{fig:budget}). At 30 epochs, training accuracy reaches 1.0. Validation accuracy exceeds test accuracy by 4.0 points on average. At short budgets the gap is practically zero (\cref{fig:valtest}). With such a gap, selecting among many configurations on validation data is biased upward. This is a reason to use several seeds. At short budgets, validation accuracy tracks test accuracy closely and is a usable selection signal.
+
+\begin{figure}[!t]\centering
+\safefig{fig_budget}{0.6\linewidth}
+\caption{Test accuracy of MulT and elite BQ-MulT configurations versus training epochs. Both curves rise by 1.3--1.9 points from the shortest to the 30-epoch budget.}\label{fig:budget}
+\end{figure}
+
+\begin{figure}[!t]\centering
+\safefig{fig_valtest}{0.98\linewidth}
+\caption{Validation versus test accuracy of all logged runs. (a)~Full range; the dashed line marks equality. (b)~Zoom on the dense region (note the different axis ranges). Most short-budget runs scatter around the diagonal; the 30-epoch elite runs (blue, lower right) lie far below it, i.e.\ validation accuracy overstates test accuracy. The red line marks the all-negative predictor (test accuracy 0.750), where degenerate runs accumulate.}\label{fig:valtest}
+\end{figure}
+
+\subsection{Statistical hypothesis tests}\label{sec:stats}
+
+\chg{} We test each variant against the BQ-MulT baseline to see whether the differences exceed chance (\cref{tab:stats,tab:stats2}). We use the Welch $t$-test and the Mann--Whitney $U$ test with Holm correction over the four comparisons. We also give bootstrap confidence intervals of the mean difference and Cliff's $\delta$ as effect size. One caveat matters. The ``trials'' are different configurations of each family. They are not repeated seeds of one configuration. The BQ-MulT family also contains many early, less tuned configurations. So the p-values are descriptive. A significant difference may reflect better tuning, not a better method. We will recompute the tests once multi-seed runs are available.
+
+\input{tables_stats}
+
+\chg{} Using all runs, no variant differs from BQ-MulT after Holm correction. FR comes closest (adjusted $p=0.056$ for Welch, 0.084 for Mann--Whitney). \textbf{When degenerate runs are removed, FR, DGMA and FDF are significantly better than BQ-MulT} (Welch, Holm-adjusted $p=0.023$, 0.002 and 0.010; Mann--Whitney 0.045, $<$0.001 and 0.007). \textbf{The mean differences are $+0.8$, $+0.9$ and $+0.7$ points, with medium to large effect sizes} ($\delta=0.56$, 0.60, 0.36). WoW-LSTM cannot be told apart from BQ-MulT. So successful DGMA and FDF runs are on average better than BQ-MulT runs. But DGMA and FDF also fail much more often. Their degenerate rates (9/25 and 5/40) are significantly higher than that of BQ-MulT (1/80; adjusted Fisher $p<0.001$ and 0.046). Three one-sample tests are also worth noting. BQ-MulT elite runs do not differ significantly from the MulT baseline at 30 epochs ($p=0.25$). The average non-degenerate FDF run is below the best plain-mean reference (0.7849 versus 0.7913; $p_t=0.007$, $p_W=0.062$). This test compares a distribution of tuning runs with a single reference value. The validation--test gap is highly significant at 30 epochs (mean 4.0 points, $p<0.001$) but not at short budgets ($p=0.78$).
+
+\subsection{Multimodal Mathematics dataset}
+
+\chg{} \Cref{tab:math} reports decision-fusion results on a Multimodal Mathematics dataset. It covers four BQ-MulT-based variants: BQ-MulT Ver2, LSTM-BQ-MulT, a WoW-style LSTM attention-weight variant, and DGMA on top of LSTM-BQ-MulT (\cref{tab:terms}). The numbers come from the original experiments.\footnote{We take the column ``LSTM att weight'' of the original table to be the WoW variant of \cref{sec:prelim}.} % TODO(author): define the dataset, the settings LS1--LS4 and the metric before submission.
+\textbf{DGMA clearly improves the weakest setting LS1 over the plain LSTM variants (55.2 versus 47.3--47.8)}, but it stays below the BQ-MulT Ver2 baseline there (74.2). LS2 and LS3 are identical for all models (85.7 and 81.0), a saturation effect. \textbf{In LS4 DGMA is best (74.8).}
+
+\begin{table}[t]\centering\small
+\caption{Decision-fusion results on the Multimodal Mathematics dataset (as originally reported). \textbf{Bold}: best value per row.}\label{tab:math}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lcccc}\toprule
+ & BQ-MulT Ver2 & LSTM-BQ-MulT & LSTM-BQ-MulT & DGMA-LSTM-BQ-MulT\\
+ & & sequence-dependent LSTM & LSTM attention weight (WoW) & DGMA (\cref{fig:dgma})\\\midrule
+LS1 & \textbf{74.2} & 47.3 & 47.8 & 55.2\\
+LS2 & \textbf{85.7} & \textbf{85.7} & \textbf{85.7} & \textbf{85.7}\\
+LS3 & \textbf{81.0} & \textbf{81.0} & \textbf{81.0} & \textbf{81.0}\\
+LS4 & 74.2 & 73.0 & 73.0 & \textbf{74.8}\\
+\bottomrule\end{tabular}}
+\end{table}
+
+\section{Discussion and Limitations}\label{sec:discussion}
+
+\paragraph{What the evidence supports.} \chg{} (1)~LSF is a cheap and effective way to strengthen weak base learners. It is a learned linear fusion of modality-subset classifiers. (2)~For a strong cross-modal Transformer, FR, DGMA and FDF move accuracy by about one point. This is close to the spread across configurations. The tests suggest that surviving DGMA and FDF runs beat the average BQ-MulT run. But tuning confounds this comparison. (3)~Reliability measures need enough dynamic range. Gap-type and std measures often led to collapse. (4)~The extra decision loss of DGMA does not improve on plain FR.
+
+\paragraph{Limitations.} \chg{} This work has several weaknesses. Most IEMOCAP numbers come from \emph{single runs per configuration} with a fixed seed. So reported standard deviations and p-values are across configurations, not seeds. Best-of-$N$ figures suffer from selection bias. Short-budget runs (1--5 epochs) dominate the logs. The IEMOCAP protocol (four binary outputs) has a floor of 0.75, which compresses differences. FDF uses equal-width bins instead of learned bounds. Some top-$k$ reliability measures are aliased to the std measure in the released implementation. The sentiment and Multimodal Mathematics results come from earlier experiments and were not re-run here. The numbers of \cref{tab:main} and \cref{tab:main_measured} come from different protocols and cannot be compared directly.
+
+\section{Conclusion}\label{sec:conclusion}
+
+\chg{} We studied hybrid fusion, where decision-level evidence guides and complements a cross-modal Transformer. We built FR, DGMA, LSF and FDF in one code base and tested them on emotion and sentiment classification. LSF clearly helped weak base learners (+6.3 accuracy points for decision-tree ensembles). On a strong Transformer, FR gave the largest reported gain for BQ-MulT (+1.2 accuracy). DGMA with the maximum-probability reliability before the cross-modal blocks gave the best single run. Still, the gains of FR, DGMA and FDF were around one point. This is close to the variation between configurations. Many reliability measures made DGMA training collapse. The decision loss of DGMA did not help beyond FR. FDF matched plain decision averaging and gave interpretable certainty scores. Certainty-guided fusion is therefore promising but not yet proven. We encourage evaluations that report failure rates, several seeds and the trivial baseline.
+
+\section{Future Work}\label{sec:future}
+\begin{itemize}
+ \item \textbf{Merge decision fidelity with model pipelines.} \chg{} Combine DGMA (\cref{fig:dgma}) and FDF (\cref{fig:fuzzy}). Fuzzy certainty scores would then steer both the feature reinforcement and the final decision.
+ \item \textbf{Rigorous evaluation.} \chg{} Repeat all experiments with at least five seeds and full 30--50 epoch budgets. Add confidence intervals and paired tests on IEMOCAP, CMU-MOSI and CMU-MOSEI.
+ \item \textbf{Stable reliability in DGMA.} \chg{} Normalize or warm up the reliability scales. Compare with evidential uncertainty~\citep{sensoy2018evidential,han2023tmcdyn} and quality-aware fusion~\citep{zhang2023qmf}. Learn per-class and per-time-step reliabilities.
+ \item \textbf{Learned fuzzy memberships in FDF.} \chg{} Learn bounds and weights end to end with a smooth objective. Test different numbers of memberships per group. Add calibrated membership functions.
+ \item \textbf{Regularized LSF.} \chg{} Add ridge or non-negativity constraints~\citep{breiman1996stacked}. Apply LSF to Transformer decisions. Study it under missing modalities.
+ \item \textbf{Explainability.} \chg{} Use the certainty statistics to detect misleading features for fault diagnosis. Report per sample which modalities were trusted.
+ \item \textbf{Stronger backbones.} \chg{} Test the modules with pre-trained language models~\citep{rahman2020magbert,devlin2018bert} and recent multimodal objectives~\citep{yu2021selfmm,han2021mmim}.
+\end{itemize}
+
+\section*{Reproducibility}
+\chg{} We release the scripts that parse the logs, compute all statistics and hypothesis tests, build the tables and draw the figures (\texttt{plots.html}). The release also holds a cleaned and commented version of the code. It covers only the components in \cref{fig:pipeline,fig:dgma,fig:ls,fig:fuzzy}. \url{https://github.com/moatary/cartainty-guided-hybrid-fusion}
+
+\appendix
+\section{Projection of 30-epoch accuracy}\label{app:proj}
+Only MulT and BQ-MulT were run at both a short and a 30-epoch budget. Let $\bar a_f^{(s)}$ be the mean short-budget accuracy and $\bar a_f^{(30)}$ the 30-epoch mean of family $f$ for these two families. Their mean gain is $\Delta=\tfrac12\sum_f(\bar a^{(30)}_f-\bar a^{(s)}_f)=0.0159$, with standard deviation $0.0047$ across the two families. For every other family with $n$ short-budget runs, mean $\bar a$ and standard deviation $s$, the projected 30-epoch accuracy is $\bar a+\Delta$, with uncertainty $\sqrt{s^2/n+0.0047^2}$. For DGMA and FDF, $\bar a$ is the mean of the non-degenerate runs, because degenerate runs are training failures and not a property of the budget. The projection assumes that the gain observed for MulT and BQ-MulT carries over to the other families.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}

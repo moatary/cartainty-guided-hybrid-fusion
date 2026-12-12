@@ -1,0 +1,9 @@
+\begin{tikzpicture}[blk/.style={draw,rounded corners,minimum height=0.65cm,font=\scriptsize,align=center},>=Stealth]
+ \node[blk,fill=yellow!20] (v) at (0,0) {$V$}; \node[blk,fill=yellow!20] (a) at (1.2,0) {$A$}; \node[blk,fill=yellow!20] (t) at (2.4,0) {$T$};
+ \node[blk,fill=blue!12] (va) at (3.6,0) {$VA$}; \node[blk,fill=blue!12] (vt) at (4.8,0) {$VT$}; \node[blk,fill=blue!12] (at) at (6.0,0) {$AT$}; \node[blk,fill=red!12] (vat) at (7.2,0) {$VAT$};
+ \node[blk,fill=gray!10,minimum width=8.2cm] (P) at (3.6,1.4) {Decisions $\bm P=[\bm p^{V},\dots,\bm p^{VAT}]\in\mathbb R^{N\times 7}$ (training)};
+ \node[blk,fill=green!12,minimum width=8.2cm] (w) at (3.6,2.8) {$\bm w^\ast=\arg\min_{\bm w}\|\bm P\bm w-\bm y\|_2^2 = (\bm P^{\top}\bm P)^{-1}\bm P^{\top}\bm y$};
+ \node[blk,fill=gray!15,minimum width=8.2cm] (f) at (3.6,4.2) {Test: $\hat y=\mathrm{CAT}\big(\bm p^{V},\dots,\bm p^{VAT}\big)\,\bm w^\ast$};
+ \foreach \x in {v,a,t,va,vt,at,vat}{\draw[->] (\x)--(\x |- P.south);}
+ \draw[->] (P)--(w); \draw[->] (w)--(f);
+\end{tikzpicture}

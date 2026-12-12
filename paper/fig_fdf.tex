@@ -1,0 +1,25 @@
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[blk/.style={draw,rounded corners,minimum height=0.6cm,font=\scriptsize,align=center},>=Stealth,
+  tri/.style={draw,thin}]
+ \node[font=\scriptsize] at (1.2,6.3) {Measure \ Decision truth};
+ \node[font=\scriptsize] at (5.3,6.3) {Vague};
+ \node[font=\scriptsize] at (10.6,6.3) {De-fuzzify};
+ \foreach \y/\i/\c in {5/1/blue!12,2.6/2/purple!12,0/m/green!12}{
+   \node[blk,fill=\c,minimum width=2.2cm] (fm\i) at (1.2,\y) {Fidelity\\ measure \i};
+   \node[blk,fill=\c,minimum width=2.4cm] (lb\i) at (4.4,\y+0.55) {Learned membership\\ bounds \i};
+   \node[blk,fill=\c,minimum width=2.4cm] (md\i) at (4.4,\y-0.55) {Memberships design};
+   \draw[->] (fm\i)--(lb\i.west); \draw[->] (lb\i)--(md\i);
+   % triangular memberships Low / Medium / High
+   \draw[tri] (6.6,\y-0.6)--(7.2,\y+0.7)--(7.8,\y-0.6); \draw[tri] (7.2,\y-0.6)--(7.8,\y+0.7)--(8.4,\y-0.6); \draw[tri] (7.8,\y-0.6)--(8.4,\y+0.7)--(9.0,\y-0.6);
+   \node[font=\tiny] at (7.8,\y+1.0) {Low($\i$)\; Medium($\i$)\; High($\i$)};
+   \node[blk,fill=\c,minimum width=1.9cm] (df\i) at (10.6,\y) {De-fuzzification\\ mined rules};
+   \draw[->] (md\i.east)-|(6.3,\y-0.6)--(6.6,\y-0.6);
+   \draw[->] (9.0,\y)--(df\i.west);
+   \node[font=\tiny,align=left,anchor=west] (rl\i) at (11.8,\y) {Low($\i$): $d(\i,1)$\\ Med($\i$): $d(\i,2)>d(\i,1)$\\ High($\i$): $d(\i,3)>d(\i,2)$};
+   \draw[->] (df\i)--(rl\i.west);
+ }
+ \node at (1.2,1.3) {$\vdots$}; \node at (10.6,1.3) {$\vdots$};
+ \draw[decorate,decoration={brace,amplitude=8pt}] (14.4,-0.9)--(14.4,5.9);
+ \node[font=\scriptsize,align=center,anchor=west] at (14.9,4.6) {\textbf{Positive decisions}\\[2pt] Rating(1) = $\sum_i$ Low$_{pos}(i)$\\ + Med$_{pos}(i)$ + High$_{pos}(i)$};
+ \node[font=\scriptsize,align=center,anchor=west] at (14.9,1.2) {\textbf{Negative decisions}\\[2pt] Rating(0) = $\sum_i$ Low$_{neg}(i)$\\ + Med$_{neg}(i)$ + High$_{neg}(i)$};
+\end{tikzpicture}}
