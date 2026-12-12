@@ -57,17 +57,6 @@ python fusion/least_squares_fusion.py     # synthetic self-test of LSF
 ```
 All configs use the best hyper-parameters of the search (3 layers, 9 heads, lr 0.003, embedding dropout 0.2, clip 0.6), 30 epochs, seed 112.
 
-## Publishing (fully automatic)
-
-```bash
-gh auth login                                   # once (or: export GITHUB_TOKEN=...)
-bash publish_to_github.sh <github-user> <repo-name> public
-```
-The script writes the repository URL into the paper, commits, creates the repository, pushes and switches GitHub Pages to
-*GitHub Actions*. The workflow `pages.yml` then publishes `docs/` at `https://<user>.github.io/<repo>/` (interactive
-figures at the root, paper at `/main.pdf`); `ci.yml` checks the code and that the analysis reproduces the committed tables.
-Dry run without network: `DRY_RUN=1 bash publish_to_github.sh me my-repo`.
-
 ## Caveats
 * The metric is the mean of four binary (one-vs-rest) accuracies; an all-negative predictor already scores about 0.75.
 * Most numbers come from single runs per configuration (different hyper-parameters), not from repeated seeds; p-values are descriptive.
